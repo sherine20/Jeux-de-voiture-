@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jeu de Voiture - Survie</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #222;
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: white;
+            overflow: hidden;
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 400px;
+            height: 600px;
+        }
+
+        /* Zone de jeu (la route) */
+        #road {
+            width: 100%;
+            height: 100%;
+            background: #333;
+            border-left: 5px dashed #fff;
+            border-right: 5px dashed #fff;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Lignes de la route animées */
+        .lane-line {
+            position: absolute;
+            width: 6px;
+            height: 40px;
+            background: #fff;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        /* Interface (HUD) */
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 10px;
+            border-radius: 5px;
+        }
+
+        .health-bar-container {
+            width: 150px;
+            height: 20px;
+            background: #555;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 2px solid #fff;
+        }
+
+        #healthBar {
+            width: 100%;
+            height: 100%;
+            background: #2ecc71;
+            transition: width 0.1s, background-color 0.3s;
+        }
+
+        #scoreDisplay {
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        /* Éléments du jeu */
+        .car {
+            position: absolute;
+            width: 40px;
+            height: 70px;
+            border-radius: 5px;
+            transition: transform 0.1s;
+        }
+
+        #player {
+            background: #e74c3c; /* Rouge */
+            bottom: 20px;
+            left: 180px;
+            box-shadow: 0 0 10px rgba(231, 76, 60, 0.8);
+        }
+
+        /* Phares de la voiture du joueur */
+        #player::before, #player::after {
+            content: '';
+            position: absolute;
+            top: -5px;
+            width: 8px;
+            height: 5px;
+            background: #fff01f;
+            box-shadow: 0 -10px 15px #fff01f;
+            border-radius: 50%;
+        }
+        #player::before { left: 4px; }
+        #player::after { right: 4px; }
+
+        .obstacle {
+            background: #f1c40f; /* Jaune/Orange pour les obstacles */
+            box-shadow: 0 0 10px rgba(241, 196, 15, 0.8);
+        }
+
+        /* Écran de Game Over */
+        #gameOverScreen {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+        }
+
+        #gameOverScreen h1 {
+            color: #e74c3c;
+            margin-bottom: 10px;
+        }
+
+        #restartBtn {
+            padding: 10px 20px;
+            background: #2ecc71;
+            border: none;
+            color: white;
+            font-size: 16px;
+            cursor: pointer;
+            border-radius: 5px;
+            font-weight: bold;
+            margin-top: 15px;
+        }
+
+        #restartBtn:hover {
+            background: #27ae60;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="gameContainer">
+        <div id="hud">
+            <div>
+                <span style="font-size: 12px; display:block; margin-bottom:2px;">VIE / INTÉGRITÉ</span>
+                <div class="health-bar-container">
+                    <div id="healthBar"></div>
+                </div>
+            </div>
+            <div id="scoreDisplay">Score: <span id="score">0</span></div>
+        </div>
+
+        <div id="road">
+            <div id="player" class="car"></div>
+        </div>
+
+        <div id="gameOverScreen">
+            <h1>CRASH !</h1>
+            <p>Votre voiture est détruite.</p>
+            <p>Score final : <span id="finalScore">0</span></p>
+            <button id="restartBtn" onclick="resetGame()">Recommencer</button>
+        </div>
+    </div>
+
+<script>
+    const road = document.getElementById('road');
+    const player = document.getElementById('player');
+    const healthBar = document.getElementById('healthBar');
+    const scoreDisplay = document.getElementById('score');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const finalScoreDisplay = document.getElementById('finalScore');
+
+    // Paramètres du jeu
+    let gameActive = true;
+    let score = 0;
+    let health = 100; // Points de vie max
+    let speed = 5; // Vitesse de défilement
+    let obstacleSpawnRate = 90; // Plus c'est bas, plus il y a d'obstacles
+    let frameCount = 0;
+
+    // Position du joueur
+    let playerX = 180;
+    const playerY = 510; // Fixe en bas de l'écran
+    const playerSpeed = 7;
+
+    // Contrôles (touches enfoncées)
+    let keys = {
+        ArrowLeft: false,
+        ArrowRight: false,
+        q: false,
+        d: false
+    };
+
+    // Gestion des touches
+    window.addEventListener('keydown', (e) => {
+        if (e.key in keys) keys[e.key] = true;
+    });
+    window.addEventListener('keyup', (e) => {
+        if (e.key in keys) keys[e.key] = false;
+    });
+
+    // Initialisation des lignes de la route décoratives
+    let lines = [];
+    for (let i = 0; i < 5; i++) {
+        let line = document.createElement('div');
+        line.classList.add('lane-line');
+        line.style.top = (i * 150) + 'px';
+        road.appendChild(line);
+        lines.push(line);
+    }
+
+    // Liste des obstacles à l'écran
+    let obstacles = [];
+
+    // Boucle principale du jeu
+    function update() {
+        if (!gameActive) return;
+
+        frameCount++;
+        
+        // 1. Augmentation du score et de la difficulté
+        score++;
+        scoreDisplay.innerText = score;
+        if (score % 500 === 0) {
+            speed += 0.5; // Le jeu accélère
+        }
+
+        // 2. Déplacement des lignes de la route
+        lines.forEach(line => {
+            let top = parseFloat(line.style.top);
+            top += speed;
+            if (top > 600) top = -40;
+            line.style.top = top + 'px';
+        });
+
+        // 3. Déplacement du joueur (Flèches ou Q/D)
+        if (keys.ArrowLeft || keys.q || keys.Q) {
+            playerX -= playerSpeed;
+            if (playerX < 10) playerX = 10; // Limite gauche
+        }
+        if (keys.ArrowRight || keys.d || keys.D) {
+            playerX += playerSpeed;
+            if (playerX > 350) playerX = 350; // Limite droite
+        }
+        player.style.left = playerX + 'px';
+
+        // 4. Génération des obstacles
+        if (frameCount % obstacleSpawnRate === 0) {
+            createObstacle();
+        }
+
+        // 5. Gestion des obstacles (Déplacement + Collisions)
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+            let obs = obstacles[i];
+            let top = parseFloat(obs.element.style.top);
+            top += speed;
+            obs.element.style.top = top + 'px';
+
+            // Vérification de collision
+            if (checkCollision(playerX, playerY, 40, 70, obs.x, top, 40, 70)) {
+                // Dégâts subis lors de l'impact
+                takeDamage(25); 
+                
+                // Supprimer l'obstacle visuellement et dans le tableau après le crash
+                obs.element.remove();
+                obstacles.splice(i, 1);
+                continue;
+            }
+
+            // Supprimer l'obstacle s'il dépasse l'écran
+            if (top > 600) {
+                obs.element.remove();
+                obstacles.splice(i, 1);
+            }
+        }
+
+        requestAnimationFrame(update);
+    }
+
+    // Fonction pour créer un obstacle (une autre voiture)
+    function createObstacle() {
+        let obsElement = document.createElement('div');
+        obsElement.classList.add('car', 'obstacle');
+        
+        // Position X aléatoire sur la route (entre 10px et 350px)
+        let randomX = Math.floor(Math.random() * 340) + 10;
+        obsElement.style.left = randomX + 'px';
+        obsElement.style.top = '-70px';
+        
+        road.appendChild(obsElement);
+        obstacles.push({
+            element: obsElement,
+            x: randomX
+        });
+    }
+
+    // Fonction pour tester si deux rectangles se touchent
+    function checkCollision(x1, y1, w1, h1, x2, y2, w2, h2) {
+        return (
+            x1 < x2 + w2 &&
+            x1 + w1 > x2 &&
+            y1 < y2 + h2 &&
+            y1 + h1 > y2
+        );
+    }
+
+    // Gestion de la barre de vie et des dégâts
+    function takeDamage(amount) {
+        health -= amount;
+        if (health < 0) health = 0;
+
+        // Mise à jour de la barre visuelle
+        healthBar.style.width = health + '%';
+
+        // Changement de couleur selon la vie restante
+        if (health > 50) {
+            healthBar.style.background = '#2ecc71'; // Vert
+        } else if (health > 25) {
+            healthBar.style.background = '#f39c12'; // Orange
+        } else {
+            healthBar.style.background = '#e74c3c'; // Rouge
+        }
+
+        // Effet visuel flash rouge sur l'écran lors d'un dégat
+        road.style.backgroundColor = '#551111';
+        setTimeout(() => { road.style.backgroundColor = '#333'; }, 100);
+
+        // Si plus de vie -> Fin de partie
+        if (health <= 0) {
+            gameOver();
+        }
+    }
+
+    // Fin de la partie
+    function gameOver() {
+        gameActive = false;
+        finalScoreDisplay.innerText = score;
+        gameOverScreen.style.display = 'flex';
+    }
+
+    // Relancer la partie
+    function resetGame() {
+        // Nettoyage des anciens obstacles
+        obstacles.forEach(obs => obs.element.remove());
+        obstacles = [];
+
+        // Reset des variables
+        health = 100;
+        score = 0;
+        speed = 5;
+        playerX = 180;
+        gameActive = true;
+
+        // Reset de l'affichage
+        healthBar.style.width = '100%';
+        healthBar.style.background = '#2ecc71';
+        scoreDisplay.innerText = '0';
+        gameOverScreen.style.display = 'none';
+
+        // Relancer la boucle
+        update();
+    }
+
+    // Lancer le jeu au chargement de la page
+    update();
+</script>
+
+</body>
+</html>
