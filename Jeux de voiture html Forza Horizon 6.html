@@ -1,0 +1,256 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Horizon 6 - Mini Arcade Concept</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: #0d0614;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            color: white;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            font-style: italic;
+            background: linear-gradient(45deg, #ff007f, #00f0ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 2px 5px rgba(0,0,0,0.5));
+        }
+
+        .instructions {
+            margin-bottom: 15px;
+            font-size: 0.9rem;
+            color: #a0a0c0;
+        }
+
+        /* --- ÉCRAN DE JEU --- */
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 400px;
+            background: linear-gradient(to bottom, #11001c 0%, #4d004d 50%, #1a0033 100%);
+            overflow: hidden;
+            border: 4px solid #ff007f;
+            border-radius: 12px;
+            box-shadow: 0 0 30px rgba(255, 0, 127, 0.3);
+        }
+
+        /* Ciel et Soleil Horizon */
+        .sky {
+            position: absolute;
+            top: 0;
+            width: 100%;
+            height: 50%;
+            background: linear-gradient(to bottom, #03001e, #7303c0, #ec38bc);
+        }
+
+        .sun {
+            position: absolute;
+            bottom: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 120px;
+            height: 120px;
+            background: linear-gradient(to bottom, #fdeff9, #ff007f);
+            border-radius: 50%;
+            box-shadow: 0 0 40px #ff007f;
+        }
+
+        /* Route en perspective (Pseudo-3D) */
+        .road-container {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 50%;
+            background: #252525;
+            perspective: 150px;
+            overflow: hidden;
+        }
+
+        .road {
+            position: absolute;
+            top: 0;
+            left: -50%;
+            width: 200%;
+            height: 100%;
+            background: #2b2b2b;
+            transform: rotateX(60deg);
+            transform-origin: top center;
+            border-left: 20px solid #ff007f;
+            border-right: 20px solid #ff007f;
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.8);
+        }
+
+        /* Lignes de la route animées */
+        .lines {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to bottom, 
+                transparent 0%, transparent 50%, 
+                #00f0ff 50%, #00f0ff 60%, 
+                transparent 60%, transparent 100%);
+            background-size: 100% 40px;
+            animation: drive 0.5s linear infinite;
+        }
+
+        @keyframes drive {
+            0% { background-position-y: 0px; }
+            100% { background-position-y: 40px; }
+        }
+
+        /* Décorations sur le côté (Palmiers / Poteaux Cyberpunk) */
+        .neon-pole {
+            position: absolute;
+            bottom: 0;
+            width: 10px;
+            height: 100px;
+            background: #00f0ff;
+            box-shadow: 0 0 15px #00f0ff;
+            opacity: 0.7;
+        }
+        .pole-left { left: 15%; transform: skewX(15deg); }
+        .pole-right { right: 15%; transform: skewX(-15deg); }
+
+        /* --- LA VOITURE --- */
+        .car {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90px;
+            height: 50px;
+            background: #ff0055;
+            border-radius: 10px 10px 5px 5px;
+            box-shadow: inset 0 8px 0 #ff3377, 0 10px 20px rgba(0, 0, 0, 0.6), 0 0 15px #ff0055;
+            transition: left 0.1s ease-out, transform 0.1s ease-out;
+            z-index: 10;
+        }
+
+        /* Détails de la voiture */
+        .car::before { /* Pare-brise arrière */
+            content: '';
+            position: absolute;
+            top: 10px;
+            left: 10%;
+            width: 80%;
+            height: 15px;
+            background: #111;
+            border-radius: 3px;
+        }
+
+        .car::after { /* Feux arrière */
+            content: '';
+            position: absolute;
+            bottom: 5px;
+            left: 5px;
+            width: 15px;
+            height: 6px;
+            background: #ff0000;
+            box-shadow: 0 0 10px #ff0000;
+            border-radius: 2px;
+        }
+        
+        .car-light-right {
+            position: absolute;
+            bottom: 5px;
+            right: 5px;
+            width: 15px;
+            height: 6px;
+            background: #ff0000;
+            box-shadow: 0 0 10px #ff0000;
+            border-radius: 2px;
+        }
+
+        /* Roues de la voiture */
+        .wheel {
+            position: absolute;
+            width: 14px;
+            height: 22px;
+            background: #111;
+            border-radius: 3px;
+        }
+        .w-top-left { top: 5px; left: -10px; }
+        .w-top-right { top: 5px; right: -10px; }
+        .w-bot-left { bottom: 5px; left: -10px; }
+        .w-bot-right { bottom: 5px; right: -10px; }
+
+        /* Effets d'inclinaison quand on tourne */
+        .turn-left { transform: translateX(-50%) rotate(-5deg) skewX(-5deg); }
+        .turn-right { transform: translateX(-50%) rotate(5deg) skewX(5deg); }
+    </style>
+</head>
+<body>
+
+    <h1>Horizon 6: Neon Arcade</h1>
+    <p class="instructions">Utilise les flèches directionnelles <b>GAUCHE [←]</b> et <b>DROITE [→]</b> pour piloter.</p>
+
+    <div id="game-container">
+        <div class="sky">
+            <div class="sun"></div>
+        </div>
+
+        <div class="neon-pole pole-left"></div>
+        <div class="neon-pole pole-right"></div>
+
+        <div class="road-container">
+            <div class="road">
+                <div class="lines"></div>
+            </div>
+        </div>
+
+        <div id="player-car" class="car">
+            <div class="wheel w-top-left"></div>
+            <div class="wheel w-top-right"></div>
+            <div class="wheel w-bot-left"></div>
+            <div class="wheel w-bot-right"></div>
+            <div class="car-light-right"></div>
+        </div>
+    </div>
+
+    <script>
+        const car = document.getElementById('player-car');
+        let currentPos = 50; // Position en pourcentage (50% = milieu)
+        const speed = 2.5; // Vitesse de déplacement latéral
+
+        // Détection des touches enfoncées
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') {
+                if (currentPos > 22) currentPos -= speed; // Limite gauche de la route
+                car.style.left = currentPos + '%';
+                car.classList.add('turn-left');
+            } 
+            else if (e.key === 'ArrowRight') {
+                if (currentPos < 78) currentPos += speed; // Limite droite de la route
+                car.style.left = currentPos + '%';
+                car.classList.add('turn-right');
+            }
+        });
+
+        // Remettre la voiture droite quand on relâche la touche
+        document.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                car.classList.remove('turn-left', 'turn-right');
+            }
+        });
+    </script>
+
+</body>
+</html>
